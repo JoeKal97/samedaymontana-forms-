@@ -252,6 +252,13 @@ function matchStateZip(line) {
   if (m) return { before: m[1].trim(), state: resolveState(m[2]), zip: m[3] };
   return null;
 }
+// "545 Channelside Drive, Apt. 2309" → street1 + street2, so the unit lands in
+// its own Shippo field. Only splits on a comma, leaving "1900 Church St Suite
+// 400" (no comma) as one line the way USPS also writes it.
+function splitUnit(street){
+  const m = String(street||'').match(/^(.*?),\s*((?:apt|apartment|ste|suite|unit|bldg|building|fl|floor|rm|room|lot|dept|no|#)\.?\s*#?\s*[\w-]+)\s*$/i);
+  return m ? { street1: m[1].trim(), street2: m[2].trim() } : { street1: street, street2: '' };
+}
 // Parse one LLC's address. rawAddress may be multi-line (block paste) OR a
 // single inline line (spreadsheet paste). c/o may be on its own line or inline.
 function parseShippoAddress(llcName, rawAddress){
@@ -268,7 +275,31 @@ function parseShippoAddress(llcName, rawAddress){
   const streetLines = lines.slice(0, ci);
   if (streetLines.length === 0){ const sc = splitStreetCity(before); street1=sc.street1; city=sc.city; }
   else { street1=streetLines[0]||''; street2=streetLines[1]||''; city=before; }
+  if (!street2){ const u = splitUnit(street1); street1=u.street1; street2=u.street2; }
   return {llc_name:llcName,co_name,street1,street2,city,state,zip,vin:''};
+}
+// Splits a spreadsheet paste into records of fields, honouring the quoting a
+// spreadsheet applies to cells containing tabs or line breaks (Alt+Enter). A
+// quoted cell keeps its internal newlines — parseShippoAddress reads those as
+// address lines — and a doubled "" inside a quoted cell is one literal quote.
+function tokenizeTsv(text){
+  const records = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (inQuotes){
+      if (ch !== '"'){ field += ch; continue; }
+      if (text[i+1] === '"'){ field += '"'; i++; continue; }  // escaped quote
+      inQuotes = false;                                        // closing quote
+      continue;
+    }
+    if (ch === '"' && field === ''){ inQuotes = true; continue; } // opening quote
+    if (ch === '\t'){ row.push(field); field = ''; continue; }
+    if (ch === '\n'){ row.push(field); records.push(row); row = []; field = ''; continue; }
+    field += ch;
+  }
+  if (field !== '' || row.length){ row.push(field); records.push(row); }
+  return records.filter(cols => cols.some(c => c.trim()));
 }
 // Returns an array of parsed shipments; a `.skipped` count is attached for rows
 // that had no shipping address (empty or "Billing" placeholder).
@@ -279,8 +310,7 @@ function parseBatchAddresses(text){
     // Tab-separated. Two shapes:
     //  - Full spreadsheet dump (>2 cols): LLC in column 1, address in column 11.
     //  - Simple 2-col: LLC<TAB>address inline.
-    rows = text.split('\n').filter(l=>l.trim()).map(line=>{
-      const cols = line.split('\t');
+    rows = tokenizeTsv(text).map(cols => {
       if (cols.length > 2) return { llc:(cols[0]||'').trim(), vin:(cols[1]||'').trim(), addr:(cols[10]||'').trim() };
       return { llc:(cols[0]||'').trim(), addr:cols.slice(1).join(' ').trim() };
     });
