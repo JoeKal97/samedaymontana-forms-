@@ -242,14 +242,21 @@ function resolveState(s) {
   if (/^[a-z]{2}$/i.test(s.trim())) return s.trim().toUpperCase();
   return s.trim().toUpperCase();
 }
+function stripDot(s) { return String(s || '').replace(/\.$/, ''); }
+// The street/city half must not keep a separator comma, or the split downstream
+// would read it as part of the city.
+function cleanBefore(s) { return String(s || '').trim().replace(/,\s*$/, '').trim(); }
 function matchStateZip(line) {
+  // The state may carry an abbreviating period ("CA. 95472") and the zip may be
+  // preceded by a comma ("CO, 81403"), in any combination. The separator itself
+  // is required, so "CO81403" is never read as a state plus a zip.
   // Try 2-letter abbrev first
-  let m = line.match(/^(.*?),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/i);
-  if (m) return { before: m[1].trim(), state: resolveState(m[2]), zip: m[3] };
+  let m = line.match(/^(.*?),?\s+([A-Z]{2}\.?)[,\s]+(\d{5}(?:-\d{4})?)\s*$/i);
+  if (m) return { before: cleanBefore(m[1]), state: resolveState(stripDot(m[2])), zip: m[3] };
   // Try full state name (longest first to handle "west virginia" before "virginia")
   const pat = Object.keys(STATE_MAP).sort((a,b)=>b.length-a.length).map(s=>s.replace(/\s+/g,'\\s+')).join('|');
-  m = line.match(new RegExp('^(.*?),?\\s+(' + pat + ')\\s+(\\d{5}(?:-\\d{4})?)\\s*$', 'i'));
-  if (m) return { before: m[1].trim(), state: resolveState(m[2]), zip: m[3] };
+  m = line.match(new RegExp('^(.*?),?\\s+((?:' + pat + ')\\.?)[,\\s]+(\\d{5}(?:-\\d{4})?)\\s*$', 'i'));
+  if (m) return { before: cleanBefore(m[1]), state: resolveState(stripDot(m[2])), zip: m[3] };
   return null;
 }
 // "545 Channelside Drive, Apt. 2309" → street1 + street2, so the unit lands in
