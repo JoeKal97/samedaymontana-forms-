@@ -31,7 +31,10 @@ JSON schema — only include fields you actually found data for:
   "sale_date": "mm/dd/yyyy",
   "sold_new": false,
   "seller_name": "Seller printed name",
-  "seller_address": "Seller full address",
+  "seller_address": "Seller street address (incl. suite)",
+  "seller_city": "Seller city",
+  "seller_state": "Seller state (2-letter)",
+  "seller_zip": "Seller 5-digit zip",
   "odometer_reading": "Mileage digits only",
   "odometer_date": "mm/dd/yyyy",
   "odometer_digits": 6,
@@ -54,6 +57,7 @@ Rules:
 - Out-of-state titles vary by format. California titles list VIN prominently at top. Texas titles have a horizontal layout. Look for any 17-character alphanumeric string for VIN, 4-digit year, and known manufacturer names for Make.
 - If the same field appears in multiple documents and values conflict, prefer the most official source (title > POA > email).
 - Quick single-line entry format: fields separated by slashes or commas in any order. A 17-char alphanumeric is always the VIN. A number followed by "miles" is the odometer. A 4-digit number 1980-2030 is the year. XX-XXXXXXX format is a FEIN/Corp ID.
+- Seller address comes from the cover page: a Montana Secretary of State business entity record (shows Filing Number, Entity Type, Principal Address, Mailing Address, Commercial Registered Agent). Put that record's MAILING ADDRESS into seller_address (street lines, including suite), seller_city, seller_state, seller_zip (5-digit zip; drop any +4). Never use the Principal Address or the Registered Agent address (110 Ironwood Pl, Missoula) for the seller. If there is no cover page, use the seller's address from the title or bill of sale.
 - Only return the JSON — nothing else`;
 
 async function handler(req, res) {

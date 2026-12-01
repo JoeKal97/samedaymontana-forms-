@@ -179,7 +179,6 @@ input[type=file]{display:none}
     <div class="form-tabs" id="form-tabs">
       <button class="tab active" data-form="MV1">MV1</button>
       <button class="tab disabled" disabled title="Coming soon">MV2</button>
-      <button class="tab" data-form="MV24">MV24</button>
       <button class="tab" data-form="MV90A">MV90A</button>
       <button class="tab disabled" disabled title="Coming soon">MV25</button>
     </div>
@@ -518,7 +517,10 @@ const FIELD_DEFS = [
   {k:'sale_date',          l:'Sale date (mm/dd/yyyy)',     mono:true},
   {k:'sold_new',           l:'Condition', type:'select',  opts:['Used','New']},
   {k:'seller_name',        l:'Seller name'},
-  {k:'seller_address',     l:'Seller address',             full:true},
+  {k:'seller_address',     l:'Seller street address',      full:true},
+  {k:'seller_city',        l:'Seller city'},
+  {k:'seller_state',       l:'Seller state'},
+  {k:'seller_zip',         l:'Seller zip'},
   {k:'odometer_reading',   l:'Odometer reading (miles)',   mono:true},
   {k:'odometer_date',      l:'Odometer read date',         mono:true},
   {k:'dealer_license',     l:'Dealer license #',           mono:true},
@@ -700,8 +702,7 @@ async function fillPDF() {
   btn.innerHTML = '<span class="spin">⟳</span> Filling PDF...';
   setStatus('Filling PDF on server...', 'loading');
 
-  const fillEndpoint = currentForm === 'MV24' ? '/api/fill-mv24' :
-                       currentForm === 'MV90A' ? '/api/fill-mv90a' : '/api/fill';
+  const fillEndpoint = currentForm === 'MV90A' ? '/api/fill-mv90a' : '/api/fill';
   const payload = { form: currentForm };
   FIELD_DEFS.forEach(f => {
     if (!f.k) return;
