@@ -272,7 +272,7 @@ AI will figure out the fields from whatever format you give it."></textarea>
         ⬇ Fill Document &amp; Download PDF
       </button>
       <button class="fill-btn" id="fill-both-btn" onclick="fillBoth()" style="margin-top:8px;background:var(--navy);color:#fff;">
-        ⬇ Fill MV1 + MV24 &amp; Download Both
+        ⬇ Fill MV1 + MV90A &amp; Download Both
       </button>
       <button class="fill-btn" id="ride-submit-btn" onclick="submitToRide()" style="margin-top:8px;background:var(--green);color:#fff;">
         ⬆ Submit to RiDE DMV Airtable
@@ -749,7 +749,7 @@ async function fillBoth() {
   const btn = document.getElementById('fill-both-btn');
   btn.disabled = true;
   btn.innerHTML = '<span class="spin">⟳</span> Filling both forms...';
-  setStatus('Generating MV1 + MV24...', 'loading');
+  setStatus('Generating MV1 + MV90A...', 'loading');
 
   const payload = { form: 'MV1' };
   FIELD_DEFS.forEach(f => {
@@ -758,18 +758,18 @@ async function fillBoth() {
   });
 
   try {
-    const [mv1Resp, mv24Resp] = await Promise.all([
+    const [mv1Resp, mv90aResp] = await Promise.all([
       fetch(`${API_BASE}/api/fill`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...payload, form:'MV1'}) }),
-      fetch(`${API_BASE}/api/fill-mv24`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+      fetch(`${API_BASE}/api/fill-mv90a`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
     ]);
 
-    if (!mv1Resp.ok || !mv24Resp.ok) throw new Error('One or both fills failed');
+    if (!mv1Resp.ok || !mv90aResp.ok) throw new Error('One or both fills failed');
 
-    const [mv1Blob, mv24Blob] = await Promise.all([mv1Resp.blob(), mv24Resp.blob()]);
+    const [mv1Blob, mv90aBlob] = await Promise.all([mv1Resp.blob(), mv90aResp.blob()]);
     const safeName = (payload.applicant_name || 'client').replace(/[^a-z0-9]/gi,'_').substring(0,30);
 
     // Trigger both downloads
-    for (const [blob, name] of [[mv1Blob, `MV1_${safeName}.pdf`], [mv24Blob, `MV24_${safeName}.pdf`]]) {
+    for (const [blob, name] of [[mv1Blob, `MV1_${safeName}.pdf`], [mv90aBlob, `MV90A_${safeName}.pdf`]]) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = name;
@@ -778,12 +778,12 @@ async function fillBoth() {
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     }
 
-    setStatus('Both PDFs downloaded — MV1 and MV24 ready to print.', 'ok');
+    setStatus('Both PDFs downloaded — MV1 and MV90A ready to print.', 'ok');
   } catch(e) {
     setStatus('Error: ' + e.message, 'err');
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '⬇ Fill MV1 + MV24 &amp; Download Both';
+    btn.innerHTML = '⬇ Fill MV1 + MV90A &amp; Download Both';
   }
 }
 
