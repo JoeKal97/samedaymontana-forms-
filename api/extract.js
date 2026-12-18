@@ -1,4 +1,5 @@
 const Anthropic = require("@anthropic-ai/sdk");
+const { extractFields } = require("../lib/extract-tool");
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -6,9 +7,9 @@ const SYSTEM_PROMPT = `You are a Montana vehicle registration assistant for Same
 
 Extract vehicle title and applicant information from whatever the user provides — pasted text, notes, emails, or image content from a title scan.
 
-Return ONLY a valid JSON object. No markdown, no explanation, no code fences. Just the raw JSON.
+Return the fields by calling the record_fields tool.
 
-JSON schema — only include fields you actually found data for:
+Fields (only include fields you actually found data for):
 {
   "applicant_name": "Full legal name or LLC name",
   "applicant_id": "DL, FEIN, or Corp ID number",
@@ -58,7 +59,7 @@ Rules:
 - If the same field appears in multiple documents and values conflict, prefer the most official source (title > POA > email).
 - Quick single-line entry format: fields separated by slashes or commas in any order. A 17-char alphanumeric is always the VIN. A number followed by "miles" is the odometer. A 4-digit number 1980-2030 is the year. XX-XXXXXXX format is a FEIN/Corp ID.
 - Seller address comes from the cover page: a Montana Secretary of State business entity record (shows Filing Number, Entity Type, Principal Address, Mailing Address, Commercial Registered Agent). Put that record's MAILING ADDRESS into seller_address (street lines, including suite), seller_city, seller_state, seller_zip (5-digit zip; drop any +4). Never use the Principal Address or the Registered Agent address (110 Ironwood Pl, Missoula) for the seller. If there is no cover page, use the seller's address from the title or bill of sale.
-- Only return the JSON — nothing else`;
+- Only call the tool — no other text`;
 
 async function handler(req, res) {
   if (req.method !== "POST") {
@@ -110,20 +111,7 @@ async function handler(req, res) {
   userContent.push({ type: "text", text: inputText });
 
   try {
-    const message = await client.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userContent }],
-    });
-
-    const raw = message.content
-      .filter((b) => b.type === "text")
-      .map((b) => b.text)
-      .join("");
-
-    const clean = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(clean);
+    const parsed = await extractFields(client, { system: SYSTEM_PROMPT, userContent });
 
     return res.status(200).json({ data: parsed });
   } catch (err) {

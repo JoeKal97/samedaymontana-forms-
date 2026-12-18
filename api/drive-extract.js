@@ -1,4 +1,5 @@
 const Anthropic = require("@anthropic-ai/sdk");
+const { extractFields } = require("../lib/extract-tool");
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 module.exports = async function handler(req, res) {
@@ -44,16 +45,7 @@ module.exports = async function handler(req, res) {
     if (text) userContent.push({ type: "text", text: `Extract all vehicle and applicant fields from this input:\n\n${text}` });
     else userContent.push({ type: "text", text: `Extract all vehicle and applicant fields by combining information from all ${files.length} uploaded documents.` });
 
-    const message = await client.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userContent }],
-    });
-
-    const raw = message.content.filter(b => b.type === "text").map(b => b.text).join("");
-    const clean = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(clean);
+    const parsed = await extractFields(client, { system: SYSTEM_PROMPT, userContent });
     return res.status(200).json({ data: parsed });
 
   } catch (err) {
@@ -135,7 +127,7 @@ async function processResponse(resp, fileId) {
 
 const SYSTEM_PROMPT = `You are a Montana vehicle registration assistant for Same Day Montana, a registered agent service.
 Extract vehicle title and applicant information from whatever the user provides.
-Return ONLY a valid JSON object. No markdown, no explanation, no code fences.
-JSON schema:
+Return the fields by calling the record_fields tool.
+Fields:
 {"applicant_name":"","applicant_id":"","applicant_jurisdiction":"MT","mailing_address":"","mailing_city":"","mailing_state":"MT","mailing_zip":"","mailing_county":"","phone":"","email":"","year":"","make":"","model":"","vin":"","color":"","fuel_type":"","style":"","msrp":"","sale_date":"","sold_new":false,"seller_name":"","seller_address":"","seller_city":"","seller_state":"","seller_zip":"","seller_id":"","odometer_reading":"","odometer_date":"","odometer_digits":6,"dealer_license":"","sale_price":"","license_plate":"","has_lien":false,"vehicle_leased":false,"business_name":"","applicant_signing_date":""}
-Rules: VIN=17 chars all caps, dates=mm/dd/yyyy, LLC name goes in both applicant_name and business_name, mailing_state defaults MT, odometer priority: when multiple documents give an odometer reading, prefer the POA (power of attorney) value over the title or any other source, seller vs buyer: applicant_name is always the buyer/new owner (usually the LLC); seller_name is always the person or party selling the vehicle — never put the LLC or buyer in seller_name, and never put the seller in applicant_name, even if only one name is explicitly labeled, seller address: the seller address comes from the cover page: a Montana Secretary of State business entity record (shows Filing Number, Entity Type, Principal Address, Mailing Address, Commercial Registered Agent). Put that record's MAILING ADDRESS into seller_address (street lines, including suite), seller_city, seller_state, seller_zip (5-digit zip; drop any +4). Never use the Principal Address or the Registered Agent address (110 Ironwood Pl, Missoula) for the seller. If there is no cover page, use the seller's address from the title or bill of sale., only return JSON.`;
+Rules: VIN=17 chars all caps, dates=mm/dd/yyyy, LLC name goes in both applicant_name and business_name, mailing_state defaults MT, odometer priority: when multiple documents give an odometer reading, prefer the POA (power of attorney) value over the title or any other source, seller vs buyer: applicant_name is always the buyer/new owner (usually the LLC); seller_name is always the person or party selling the vehicle — never put the LLC or buyer in seller_name, and never put the seller in applicant_name, even if only one name is explicitly labeled, seller address: the seller address comes from the cover page: a Montana Secretary of State business entity record (shows Filing Number, Entity Type, Principal Address, Mailing Address, Commercial Registered Agent). Put that record's MAILING ADDRESS into seller_address (street lines, including suite), seller_city, seller_state, seller_zip (5-digit zip; drop any +4). Never use the Principal Address or the Registered Agent address (110 Ironwood Pl, Missoula) for the seller. If there is no cover page, use the seller's address from the title or bill of sale., only call the tool — no other text.`;
